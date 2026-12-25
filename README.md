@@ -153,7 +153,7 @@ The auto-switch daemon checks usage every 5 minutes and switches to the account 
 | 5h utilization | ≥ 80% | < 60% |
 | 7d utilization | ≥ 90% | < 80% |
 
-If all accounts are exhausted, it notifies without switching — unless the current account is genuinely rate-limited (a `rate_limited` flag in the usage response body), in which case it picks the least-bad option.
+If all accounts are exhausted, it notifies without switching. Exhausted means that every other usable account is known to be at 80% or more of its **weekly** quota. If a target is ruled out only by its 5h window, or its usage data is missing or outdated, the daemon stays put and writes that to the log without a notification. The same applies in a cycle where the usage API throttles the daemon. If the current account itself is genuinely rate-limited (a `rate_limited` flag in the usage response body), it does not stay put but picks the least-bad option.
 
 **HTTP 429 from the usage API is endpoint throttling, not an account limit.** It means the usage API is throttling this machine's polling — it says nothing about the account's quota and never triggers a switch. When a 429 is received, a per-provider backoff deadline is recorded in `~/.oauth-switch/state.json` and zero usage requests are made for that provider until the deadline passes. The backoff is exponential on consecutive 429s — **15 min → 30 min → 60 min (capped at 1 hour)** — and when the response carries a `retry-after` longer than the computed backoff, the longer value wins (still capped at 1 hour). A successful usage fetch resets the streak.
 

@@ -75,6 +75,29 @@ function isTargetViable(usageSnapshot) {
   return fiveH < THRESHOLDS.target5h && sevenD < THRESHOLDS.target7d;
 }
 
+// True only when the weekly window is known to be used up. A weekly window
+// that has not reset yet can only fill further, so an old reading still counts;
+// after the reset, or without a reset time on an old snapshot, it is unknown.
+function isWeeklyExhausted(usageSnapshot, now = Date.now()) {
+  const sevenD = usageSnapshot?.seven_day?.utilization;
+  if (typeof sevenD !== 'number' || sevenD < THRESHOLDS.target7d) return false;
+  const resetsAt = usageSnapshot.seven_day.resets_at
+    ? new Date(usageSnapshot.seven_day.resets_at).getTime()
+    : NaN;
+  if (Number.isNaN(resetsAt)) return isSnapshotFresh(usageSnapshot, now);
+  return resetsAt > now;
+}
+
+// Real exhaustion: no other usable account has weekly headroom, and none is
+// unknown. A busy 5h window or a missing/outdated reading is not exhaustion.
+// With no other usable account at all, this is true.
+function isPoolExhausted(accounts, currentKey, now = Date.now()) {
+  return accounts
+    .filter((a) => !a.current && a.key !== currentKey && !a.disabled
+      && a.credentialStatus !== 'reauth_required')
+    .every((a) => isWeeklyExhausted(a.usageSnapshot, now));
+}
+
 // Anti-ping-pong: drop the account we last auto-switched FROM, unless it is
 // the only candidate left.
 function applyExcludeKey(candidates, excludeKey) {
@@ -382,15 +405,18 @@ async function runAutoSwitchClaude(context) {
   const accounts = getDisplayAccounts(store, config.oauthAccount, credentials);
   const isRateLimited = currentUsage?.rate_limited === true;
   const { target, forced } = pickBestTarget(accounts, currentKey, { excludeKey: cooldown.excludeKey });
+  // Staying put is a no-op: tell the user only about real exhaustion, and never
+  // in a cycle where the usage API throttled us. The log keeps every decision.
+  const notifyStaying = !refreshThrottled && isPoolExhausted(accounts, currentKey);
 
   if (!target) {
-    sendNotification('OAuth Switch', 'All Claude accounts at capacity. No switch possible.');
+    if (notifyStaying) sendNotification('OAuth Switch', 'All Claude accounts at capacity. No switch possible.');
     autoLog('All Claude accounts at capacity. No switch possible.', { persist: true });
     return { switched: false };
   }
 
   if (forced && !isRateLimited) {
-    sendNotification('OAuth Switch', 'Claude usage high, but no viable target. Staying put.');
+    if (notifyStaying) sendNotification('OAuth Switch', 'Claude usage high, but no viable target. Staying put.');
     autoLog('Claude usage high, but no viable target. Staying put.', { persist: true });
     return { switched: false };
   }
@@ -497,15 +523,18 @@ async function runAutoSwitchCodex(context) {
   const accounts = getDisplayCodexAccounts(store, auth);
   const isRateLimited = currentUsage?.rate_limited === true;
   const { target, forced } = pickBestCodexTarget(accounts, currentKey, { excludeKey: cooldown.excludeKey });
+  // Staying put is a no-op: tell the user only about real exhaustion, and never
+  // in a cycle where the usage API throttled us. The log keeps every decision.
+  const notifyStaying = !apiThrottled && isPoolExhausted(accounts, currentKey);
 
   if (!target) {
-    sendNotification('OAuth Switch', 'All Codex accounts at capacity.');
+    if (notifyStaying) sendNotification('OAuth Switch', 'All Codex accounts at capacity.');
     autoLog('All Codex accounts at capacity. No switch possible.', { persist: true });
     return { switched: false };
   }
 
   if (forced && !isRateLimited) {
-    sendNotification('OAuth Switch', 'Codex usage high, but no viable target. Staying put.');
+    if (notifyStaying) sendNotification('OAuth Switch', 'Codex usage high, but no viable target. Staying put.');
     autoLog('Codex usage high, but no viable target. Staying put.', { persist: true });
     return { switched: false };
   }
@@ -596,6 +625,8 @@ module.exports = {
   shouldTrigger,
   isSnapshotFresh,
   isTargetViable,
+  isWeeklyExhausted,
+  isPoolExhausted,
   pickBestTarget,
   pickBestCodexTarget,
   toCodexUsageSnapshot,
