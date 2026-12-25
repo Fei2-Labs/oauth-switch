@@ -8,7 +8,7 @@ const STORE_VERSION = 1;
 
 function makeConfig() {
   return {
-    oauthAccount: { accountUuid: 'acc-1', emailAddress: 'feifei@swedexpress.com' },
+    oauthAccount: { accountUuid: 'acc-1', emailAddress: 'user@example.com' },
   };
 }
 
@@ -19,7 +19,7 @@ function liveCreds(oauth) {
 function storedAccount(oauth) {
   return {
     key: 'uuid:acc-1',
-    metadata: { accountUuid: 'acc-1', emailAddress: 'feifei@swedexpress.com' },
+    metadata: { accountUuid: 'acc-1', emailAddress: 'user@example.com' },
     credentials: { claudeAiOauth: oauth },
   };
 }

@@ -178,7 +178,8 @@ Disabled accounts (`oas disable <index>` / `oas codex disable <index>`, or the D
 ### Install the daemon
 
 ```bash
-cp com.oauth-switch.auto.plist ~/Library/LaunchAgents/
+# run from the repo folder: fills in the path to this checkout
+sed "s|__REPO__|$PWD|" com.oauth-switch.auto.plist > ~/Library/LaunchAgents/com.oauth-switch.auto.plist
 launchctl load ~/Library/LaunchAgents/com.oauth-switch.auto.plist
 ```
 
