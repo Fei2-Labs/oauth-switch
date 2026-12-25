@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/), versions follow
 [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- The auto daemon no longer sends "no viable target" or "at capacity"
+  notifications based on missing or outdated usage data, on a busy 5h window, or
+  in a cycle where the usage API throttled it. It notifies on a switch and when
+  every other usable account has used up its weekly quota. Decisions to stay put
+  are still written to `oas log`.
+
 ## [1.4.0] - 2026-06-28
 
 ### Added

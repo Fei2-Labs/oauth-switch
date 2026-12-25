@@ -39,6 +39,8 @@ const {
   refreshCodexUsageSnapshots,
   toCodexUsageSnapshot,
   isSnapshotFresh,
+  isWeeklyExhausted,
+  isPoolExhausted,
   SNAPSHOT_FRESHNESS_MS,
   AUTO_SWITCH_COOLDOWN_MS,
   runAutoSwitchClaude,
@@ -1418,4 +1420,121 @@ test('non-auth fetch failure does not attempt OAuth refresh', async () => {
   assert.equal(refreshCalls, 0);
   assert.equal(changed, false);
   assert.equal(store.accounts[0].credentials.claudeAiOauth.accessToken, 'old-access');
+});
+
+// --- Notifications: actions and real exhaustion only ---------------------------
+
+const STALE_MS = SNAPSHOT_FRESHNESS_MS + 60 * 1000;
+const HIGH_USAGE = { five_hour: { utilization: 95 }, seven_day: { utilization: 50 } };
+
+async function claudeNotices(otherSnapshots, { apiThrottled = null, currentUsage = HIGH_USAGE } = {}) {
+  const store = makeClaudeStore();
+  store.accounts[1].usageSnapshot = otherSnapshots[0];
+  store.accounts[2].usageSnapshot = otherSnapshots[1];
+  const notices = [];
+  const { ctx, writes } = makeClaudeContext({
+    store,
+    refreshStoredUsageSnapshots: async () => ({ currentUsage, changed: false, apiThrottled }),
+    notify: (_title, message) => notices.push(message),
+  });
+  const { switched } = await runAutoSwitchClaude(ctx);
+  assert.equal(writes.live, switched ? 1 : 0);
+  return { switched, notices };
+}
+
+async function codexNotices(otherSnapshot, { throttleOther = false } = {}) {
+  const auth = { tokens: { access_token: 'cur-tok', id_token: 'id-cur' } };
+  const store = {
+    accounts: [
+      { key: 'a', auth },
+      { key: 'b', auth: { tokens: { access_token: 'b-tok', id_token: 'id-b' } }, usageSnapshot: otherSnapshot },
+    ],
+  };
+  const notices = [];
+  const { switched } = await runAutoSwitchCodex({
+    readJson: (p) => (p === 'AUTH' ? auth : store),
+    writeJson: () => {},
+    backupFile: () => {},
+    AUTH_PATH: 'AUTH',
+    STORE_PATH: 'STORE',
+    fetchUsage: async (token) => {
+      if (token === 'cur-tok') return { five_hour_percent: 95, weekly_percent: 50 };
+      if (throttleOther) return { api_throttled: true, retry_after: null };
+      throw new Error('fetch failed');
+    },
+    notify: (_title, message) => notices.push(message),
+  });
+  return { switched, notices };
+}
+
+test('Claude: an active throttle deadline sends no notification', async () => {
+  stateStore.setProviderThrottle('claude', 600);
+  assert.deepEqual(await claudeNotices([snapshot(95, 95), snapshot(95, 95)]), { switched: false, notices: [] });
+});
+
+test('Claude: outdated data with weekly headroom sends no notification', async () => {
+  const old = snapshot(0, 52, freshAt(STALE_MS));
+  assert.deepEqual(await claudeNotices([old, snapshot(10, 95)]), { switched: false, notices: [] });
+});
+
+test('Claude: missing usage data sends no notification', async () => {
+  assert.deepEqual(await claudeNotices([undefined, undefined]), { switched: false, notices: [] });
+  assert.deepEqual(await claudeNotices([undefined, snapshot(10, 95)]), { switched: false, notices: [] });
+});
+
+test('Claude: a target blocked only by its 5h window sends no notification', async () => {
+  assert.deepEqual(await claudeNotices([snapshot(75, 20), snapshot(10, 95)]), { switched: false, notices: [] });
+});
+
+test('Claude: a throttled refresh sends no notification, even with a full pool', async () => {
+  const result = await claudeNotices([snapshot(95, 95), snapshot(95, 95)], { apiThrottled: { retryAfter: null } });
+  assert.deepEqual(result, { switched: false, notices: [] });
+});
+
+test('Claude: weekly quota used up on every other account still notifies', async () => {
+  const { switched, notices } = await claudeNotices([snapshot(10, 95), snapshot(0, 85, freshAt(STALE_MS))]);
+  assert.equal(switched, false);
+  assert.equal(notices.length, 1);
+});
+
+test('Claude: a switch still notifies', async () => {
+  const { switched, notices } = await claudeNotices([snapshot(5, 5), snapshot(30, 40)]);
+  assert.equal(switched, true);
+  assert.match(notices[0], /switched to b@example\.com/);
+});
+
+test('Codex: outdated data or a throttled refresh sends no notification', async () => {
+  const old = snapshot(0, 52, freshAt(STALE_MS));
+  assert.deepEqual(await codexNotices(old), { switched: false, notices: [] });
+  freshStatePath();
+  const full = snapshot(95, 95, freshAt(STALE_MS));
+  assert.deepEqual(await codexNotices(full, { throttleOther: true }), { switched: false, notices: [] });
+});
+
+test('Codex: weekly quota used up on the other account still notifies', async () => {
+  const { switched, notices } = await codexNotices(snapshot(10, 95));
+  assert.equal(switched, false);
+  assert.equal(notices.length, 1);
+});
+
+test('isWeeklyExhausted: an old reading counts only until the weekly reset', () => {
+  const old = snapshot(0, 95, freshAt(STALE_MS));
+  assert.equal(isWeeklyExhausted(old), true);
+  old.seven_day.resets_at = freshAt(1000);
+  assert.equal(isWeeklyExhausted(old), false);
+  old.seven_day.resets_at = null;
+  assert.equal(isWeeklyExhausted(old), false);
+  assert.equal(isWeeklyExhausted({ ...old, fetchedAt: freshAt() }), true);
+  assert.equal(isWeeklyExhausted(undefined), false);
+});
+
+test('isPoolExhausted ignores disabled accounts and accounts that need a login', () => {
+  const accounts = [
+    { key: 'a', current: true, usageSnapshot: snapshot(95, 10) },
+    { key: 'b', usageSnapshot: snapshot(10, 10), disabled: true },
+    { key: 'c', usageSnapshot: snapshot(10, 10), credentialStatus: 'reauth_required' },
+    { key: 'd', usageSnapshot: snapshot(10, 95) },
+  ];
+  assert.equal(isPoolExhausted(accounts, 'a'), true);
+  assert.equal(isPoolExhausted([...accounts, { key: 'e' }], 'a'), false);
 });
