@@ -953,7 +953,7 @@ test('effectiveWindowUtilization: missing fetchedAt is treated as stale (no zero
 });
 
 test('getScore on a STALE past-reset snapshot uses raw value, not a fabricated 0', () => {
-  // info@swedexpress.com case: a 3-day-old snapshot whose reset times passed.
+  // Stale snapshot case: a 3-day-old snapshot whose reset times passed.
   // Real usage is 100% (maxed); reset-aware must NOT fabricate 0%.
   const staleAt = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
   const staleSnapshot = {

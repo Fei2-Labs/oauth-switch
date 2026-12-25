@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/clarezoe/Dropbox/My Apps/oauth-switch/.codex/hooks/inject-subagent-context.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/inject-subagent-context.py\"",
             "timeout": 30
           }
         ]
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/clarezoe/Dropbox/My Apps/oauth-switch/.codex/hooks/inject-subagent-context.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/inject-subagent-context.py\"",
             "timeout": 30
           }
         ]
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/clarezoe/Dropbox/My Apps/oauth-switch/.codex/hooks/session-start.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/session-start.py\"",
             "timeout": 30
           }
         ]
@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/clarezoe/Dropbox/My Apps/oauth-switch/.codex/hooks/session-start.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/session-start.py\"",
             "timeout": 30
           }
         ]
@@ -48,7 +48,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/clarezoe/Dropbox/My Apps/oauth-switch/.codex/hooks/session-start.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/session-start.py\"",
             "timeout": 30
           }
         ]
@@ -59,7 +59,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 '/Users/clarezoe/Dropbox/My Apps/oauth-switch/.codex/hooks/inject-workflow-state.py'",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/inject-workflow-state.py\"",
             "timeout": 15
           }
         ]

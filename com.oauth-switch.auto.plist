@@ -7,7 +7,7 @@
     <key>ProgramArguments</key>
     <array>
         <string>/opt/homebrew/bin/node</string>
-        <string>/Users/clarezoe/Dropbox/My Apps/oauth-switch/bin/oauth-switch.cjs</string>
+        <string>__REPO__/bin/oauth-switch.cjs</string>
         <string>auto</string>
     </array>
     <key>StartInterval</key>
